@@ -55,7 +55,7 @@ Power supplies:
 * A small buck converter from the panel input down to about 7 V, then a precision 5 V regulator
   (for example LP2950-5.0). The STM8, the ADC reference and the amplifiers' reference use the 5 V rail;
   the gate driver can take the 7 V rail.
-* The LM358 (or LM324) amplifiers run from rail A (up to 24 V), referenced to GND_in.
+* The LM358 amplifiers run from rail A (up to 24 V, through a small filter, see 2.5), referenced to GND_in.
 * The ADC measures against its supply, so the accuracy of the 5 V rail is the accuracy of every reading.
   The calibration commands correct the rest.
 
@@ -69,23 +69,23 @@ Schottky to the 5 V rail)**, otherwise a fault could put 20 V on the pin.
 
 ### 2.1 Output voltage (PC4, AIN2)
 
-Difference amplifier, gain 0.2:
+Difference amplifier, gain 0.18 with R2 = R4 = 18k (0.2 with 20k, see 2.4):
 
 ```
-                         ┌───────────── R2 20k ──────────────┐
+                         ┌───────────── R2 18k ──────────────┐
                          │                                   │
  Battery − ──R1 100k─────┴──(−)┐                              │
                                │ LM358 ───── Vo ──────────────┴── 4.7k ── PC4
  B (battery +) ─R3 100k──┬─(+)─┘                              (+ 100 nF to GND, + clamp)
                          │
-                        R4 20k
+                        R4 18k
                          │
                        GND_in
 ```
 
 * **Vo = 0.2 × (B − battery −).** A 14.4 V battery gives 2.88 V.
 * B sits at the supply rail, which is above the amplifier's input range, so the inputs must stay divided:
-  the (+) input only sees B × 20/120 = 0.17 × B (4.0 V at 24 V) — within range with the amplifier
+  the (+) input only sees B × 18/118 = 0.15 × B (3.7 V at 24 V) — within range with the amplifier
   supplied from rail A. (An LM358's inputs can go to about 1.5 V below its supply.)
 * Use 0.1 % resistors for R1 to R4: the common-mode voltage is about 20 V and a 1 % mismatch would
   create an error of several hundred millivolts.
@@ -94,14 +94,14 @@ Difference amplifier, gain 0.2:
 
 ### 2.2 Battery current (PD2, AIN3)
 
-Difference amplifier, gain 50, reading the shunt in the battery negative lead:
+Difference amplifier, gain 55.6 with R1 = R3 = 1.8k and R2 = R4 = 100k (gain 50 with 2k, see 2.4), reading the shunt in the battery negative lead:
 
 ```
                          ┌───────────── R2 100k ─────────────┐
                          │                                   │
- Out− (L side) ──R1 2k───┴──(−)┐                              │
+ Out− (L side) ──R1 1.8k───┴──(−)┐                              │
                                │ LM358 ───── Vo ──────────────┴── 4.7k ── PD2
- Battery − ──────R3 2k───┬─(+)─┘                              (+ 47 nF to GND, + clamp)
+ Battery − ──────R3 1.8k───┬─(+)─┘                              (+ 47 nF to GND, + clamp)
  (shunt between          │
   these two nodes)      R4 100k
                          │
@@ -114,9 +114,12 @@ Difference amplifier, gain 50, reading the shunt in the battery negative lead:
 * The 0.25 V reference is why zero current does not read at the bottom of the ADC range: the LM358's
   own offset is up to a few millivolts, which becomes a few hundred millivolts after the gain, and
   without a positive reference a negative offset would hide the first amp or two. With it the firmware can
-  measure the zero-current offset in either direction (`ZERO` command). R4 returns to Vref, so Vref must be a
-  **low-impedance** source: buffer a divider with another op-amp section (an LM324 quad gives you the
-  third and fourth sections) or use two LM358s.
+  measure the zero-current offset in either direction (`ZERO` command). R4 returns to Vref, so Vref must come from a
+  **low-impedance** source compared with R4. With a single LM358 (both sections used) use a divider from the
+  5 V rail: for example 2k from 5 V to the Vref node and 100 ohm from the node to ground (about 0.24 V,
+  95 ohm source resistance), with 100 nF at the node. The exact value does not matter, `ZERO` measures it.
+  If you have a spare op-amp section (for example an LM324), you can buffer a divider instead.
+
 * Full scale is about (5 − 0.25) V / 0.25 V per A = 19 A. The shunt dissipates 0.5 W at 10 A: use a
   1 to 2 W Kelvin-connected shunt.
 * Use 0.1 % resistors; the amplifier's common-mode error with them is on the order of 0.1 A at the
@@ -133,6 +136,36 @@ Difference amplifier, gain 50, reading the shunt in the battery negative lead:
 ```
 
 * Ratio 22/122, so 5 V at the ADC corresponds to about 27.7 V at the input. ADC step 27 mV.
+
+### 2.4 Resistor values and gains
+
+Only the *ratios* matter, and each pair must be matched: R1 = R3 and R2 = R4. If you use other values,
+change `GV_DEFAULT` and `GI_DEFAULT` in `config.h` (or just use the calibration commands).
+
+| Amplifier | Resistors | Gain | Reads | Default in firmware |
+|---|---|---|---|---|
+| Output voltage | R1 = R3 = 100k, R2 = R4 = 18k (**used**) | 0.18 | 12 V battery = 2.16 V at PC4 | `GV_DEFAULT` 6944 |
+| Output voltage | R1 = R3 = 100k, R2 = R4 = 20k | 0.20 | 12 V battery = 2.40 V | 6250 |
+| Battery current | R1 = R3 = 1.8k, R2 = R4 = 100k (**used**) | 55.6 | 0.278 V per amp, full scale about 17 A | `GI_DEFAULT` 4500 |
+| Battery current | R1 = R3 = 2k, R2 = R4 = 100k | 50 | 0.25 V per amp, full scale about 19 A | 5000 |
+
+Formulas: `GV = 1250 / G_vout` (G_vout = R2/R1 of the voltage amp, for example 1250 / 0.18 = 6944) and
+`GI = 250000 / G_iout` (G_iout = R2/R1 of the current amp, for example 250000 / 55.6 = 4500).
+The zero point of the current amp is 0.25 V whatever the gain, so `IZERO_DEFAULT` does not change.
+
+First checks with a meter, before trusting the firmware: with a 12 V battery connected and the converter off,
+PC4 should be about 12 V x gain, PD2 about 0.25 V, and PD3 the panel voltage x 22/122.
+If the EEPROM holds earlier defaults, type `DEFAULTS` once.
+
+### 2.5 One LM358 for both amplifiers
+
+* Section A (pins 1, 2, 3) and section B (pins 5, 6, 7) are the two amplifiers; pin 8 is V+, pin 4 is GND_in.
+* Supply: rail A through 22 ohm, then 10 uF and 100 nF to GND_in at the chip, and a 30 V zener or TVS from
+  the supply pin to GND_in (the LM358 absolute maximum is 32 V). The filter matters: the input rail carries
+  the converter's switching ripple, which the LM358 rejects poorly at 250 kHz.
+* The outputs can swing only to about 1.5 V below the supply, and the inputs should stay at least 1.5 V
+  below it. That is fine from 8 V upward (the firmware's `VINMIN`); below about 6.5 V the amplifiers clip.
+* Vref for the current amp comes from the divider described in 2.2.
 
 ---------------------------------------------------------------------------------------------------
 
@@ -203,7 +236,7 @@ volts = (average * gain) >> 12 - offset        gain = mV per 1/16 step * 4096
 amps  = ((average - izero) * gi) >> 12
 ```
 
-Default gains come from the circuit values in `config.h` (24.4 mV, 19.5 mA and 27.1 mV per ADC step).
+Default gains come from the circuit values in `config.h` (27.1 mV, 17.6 mA and 27.1 mV per ADC step for the resistors listed in section 2.4).
 The calibration commands adjust them. Power is `vout * iout >> 10` (about milliwatts); it is only used
 for comparisons.
 

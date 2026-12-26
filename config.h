@@ -60,11 +60,17 @@
 #define CH_VIN  4
 
 // Default calibration, from the nominal circuit values. Each is "unit per 1/16 ADC step" times 4096.
-//   Vout: 5 V / 1024 / 0.2 (difference amp gain)           = 24.41 mV per step
-//   Iout: 5 V / 1024 / 0.25 V per A (shunt 5 mOhm x 50)    = 19.53 mA per step; zero current = 0.25 V
-//   Vin : 5 V / 1024 x (100k + 22k) / 22k                  = 27.08 mV per step
-#define GV_DEFAULT      6250
-#define GI_DEFAULT      5000
+// These match: voltage amp R1 = R3 = 100k, R2 = R4 = 18k (gain 0.18); current amp R1 = R3 = 1.8k,
+// R2 = R4 = 100k (gain 55.6), shunt 5 mOhm, input divider 100k / 22k.
+//   Vout: 5 V / 1024 / 0.18                                 = 27.1 mV per step
+//   Iout: 5 V / 1024 / (5 mOhm x 55.6 = 0.278 V per A)      = 17.6 mA per step; zero current = 0.25 V
+//   Vin : 5 V / 1024 x (100k + 22k) / 22k                   = 27.08 mV per step
+// Other resistor values: GV = 1250 / G_vout            (G_vout = R2 / R1 of the voltage amp)
+//                        GI = 250000 / G_iout           (G_iout = R2 / R1 of the current amp, shunt 5 mOhm)
+// You can also leave these and use the calibration commands (CALVOUT, CALI): they correct any gain.
+// If the EEPROM already holds the old values, type DEFAULTS once after flashing.
+#define GV_DEFAULT      6944
+#define GI_DEFAULT      4500
 #define GVIN_DEFAULT    6932
 #define IZERO_DEFAULT   819         // 0.25 V reference at the current amp, in 1/16 steps
 
